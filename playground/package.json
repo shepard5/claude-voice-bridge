@@ -1,0 +1,11 @@
+{
+  "name": "voice-transcript-panel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimal live transcript panel for the voice channel",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "demo": "node demo.js"
+  }
+}

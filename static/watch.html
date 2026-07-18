@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Claude Code Watch</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,system-ui,sans-serif; background:#0d1117;
+         color:#e6edf3; min-height:100svh; display:flex; flex-direction:column; }
+  header { padding:14px 20px 10px; display:flex; align-items:baseline; gap:10px;
+           border-bottom:1px solid #21262d; position:sticky; top:0; background:#0d1117; }
+  h1 { font-size:16px; margin:0; font-weight:600; }
+  #conn { font-size:12px; color:#8b949e; }
+  #conn.on { color:#3fb950; }
+  #feed { flex:1; padding:10px 20px 30px; font-size:14px; line-height:1.5; }
+  .e { margin:0 0 6px; white-space:pre-wrap; word-break:break-word; }
+  .prompt { margin-top:16px; padding:8px 12px; background:#161b22; border-left:3px solid #58a6ff;
+            border-radius:4px; color:#c9d1d9; font-weight:600; }
+  .tool { font-family:ui-monospace,Menlo,monospace; font-size:12.5px; color:#d29922; }
+  .text { color:#e6edf3; }
+  .result { padding:8px 12px; background:#12261e; border-left:3px solid #3fb950;
+            border-radius:4px; }
+  .info, .state { color:#8b949e; font-size:12px; }
+  .state { font-weight:600; }
+  .meta { color:#484f58; font-size:11px; margin-right:6px; font-family:ui-monospace,Menlo,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Claude Code — live</h1>
+  <div id="conn">connecting…</div>
+</header>
+<div id="feed"></div>
+<script>
+const $ = id => document.getElementById(id);
+const FEED_URL = location.pathname.replace(/watch\/?$/, '') + 'watch-feed';
+let pinned = true;
+
+window.addEventListener('scroll', () => {
+  pinned = window.innerHeight + window.scrollY >= document.body.offsetHeight - 60;
+});
+
+function stamp(ts) {
+  const d = new Date(ts * 1000);
+  return d.toTimeString().slice(0, 8);
+}
+
+function add(e) {
+  const div = document.createElement('div');
+  div.className = 'e ' + (e.kind || 'info');
+  const meta = document.createElement('span');
+  meta.className = 'meta';
+  meta.textContent = stamp(e.ts) + (e.task ? ' ' + e.task : '');
+  div.appendChild(meta);
+  div.appendChild(document.createTextNode(e.text || ''));
+  $('feed').appendChild(div);
+  if (pinned) window.scrollTo(0, document.body.scrollHeight);
+}
+
+const es = new EventSource(FEED_URL);
+es.onopen = () => { $('conn').textContent = 'live'; $('conn').className = 'on'; };
+es.onerror = () => { $('conn').textContent = 'reconnecting…'; $('conn').className = ''; };
+es.onmessage = m => {
+  try { add(JSON.parse(m.data)); } catch (e) {}
+};
+</script>
+</body>
+</html>

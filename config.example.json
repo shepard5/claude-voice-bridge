@@ -1,0 +1,21 @@
+{
+  "token": "REPLACE_WITH_A_LONG_RANDOM_PATH_TOKEN",
+  "host": "127.0.0.1",
+  "port": 8765,
+  "public_base": "https://your-machine.your-tailnet.ts.net",
+  "default_model": "sonnet",
+  "permission_mode": "acceptEdits",
+  "allowed_tools": [],
+  "realtime_model": "gpt-realtime-2.1",
+  "realtime_voice": "cedar",
+  "openai_api_key": "REPLACE_WITH_YOUR_OPENAI_API_KEY",
+  "projects": {
+    "playground": "/absolute/path/to/an/allow-listed/project"
+  },
+  "claude_bin": "/absolute/path/to/claude",
+  "claude_oauth_token": "OPTIONAL_LONG_LIVED_TOKEN_FROM_claude_setup-token",
+  "wait_s": 90,
+  "mode": "native",
+  "native_quiet_s": 4,
+  "native_suffix": true
+}

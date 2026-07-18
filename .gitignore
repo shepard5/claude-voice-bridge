@@ -1,0 +1,19 @@
+# Secrets / local config — never commit
+config.json
+
+# Logs and runtime task transcripts (may contain personal/session data)
+server.log
+*.log
+tasks/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+
+# Node (playground demo)
+playground/node_modules/
+
+# OS
+.DS_Store

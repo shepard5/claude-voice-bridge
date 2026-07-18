@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Claude Code Voice</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,system-ui,sans-serif; background:#0d1117;
+         color:#e6edf3; min-height:100svh; display:flex; flex-direction:column; }
+  header { padding:18px 20px 8px; }
+  h1 { font-size:18px; margin:0; font-weight:600; }
+  #status { font-size:13px; color:#8b949e; margin-top:4px; }
+  #status.on { color:#3fb950; }
+  #log { flex:1; overflow-y:auto; padding:12px 20px; font-size:15px; line-height:1.45; }
+  .turn { margin:0 0 10px; white-space:pre-wrap; }
+  .assistant { color:#e6edf3; }
+  .tool { color:#d29922; font-size:13px; }
+  .err  { color:#f85149; font-size:13px; }
+  footer { padding:14px 20px calc(14px + env(safe-area-inset-bottom)); }
+  button { width:100%; padding:16px; font-size:17px; font-weight:600; border:0;
+           border-radius:12px; background:#238636; color:#fff; }
+  button.stop { background:#da3633; }
+  button:disabled { opacity:.6; }
+  #hint { font-size:12px; color:#8b949e; margin-top:10px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Claude Code Voice</h1>
+  <div id="status">disconnected</div>
+</header>
+<div id="log"></div>
+<footer>
+  <button id="btn">Connect</button>
+  <div id="hint">Try: &ldquo;What projects can you work on?&rdquo; &middot;
+    &ldquo;Have the playground project build a snake game&rdquo; &middot;
+    &ldquo;How&rsquo;s it going?&rdquo;</div>
+</footer>
+<script>
+let pc = null, dc = null, mic = null, audioEl = null, curLine = null;
+
+const $ = id => document.getElementById(id);
+const RT_SECRET_URL = location.pathname.replace(/voice\/?$/, '') + 'rt-secret';
+
+function log(cls, text) {
+  const d = document.createElement('div');
+  d.className = 'turn ' + cls;
+  d.textContent = text;
+  $('log').appendChild(d);
+  $('log').scrollTop = 1e9;
+  return d;
+}
+function setStatus(t, on) {
+  $('status').textContent = t;
+  $('status').className = on ? 'on' : '';
+}
+
+async function connect() {
+  $('btn').disabled = true;
+  setStatus('requesting microphone…');
+  try {
+    // Must happen inside the tap handler chain for iOS Safari.
+    mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+    setStatus('minting session…');
+    const tr = await fetch(RT_SECRET_URL, { method: 'POST' });
+    const tok = await tr.json();
+    if (!tr.ok || !tok.value) {
+      throw new Error('rt-secret failed: ' + JSON.stringify(tok).slice(0, 300));
+    }
+
+    pc = new RTCPeerConnection();
+    audioEl = document.createElement('audio');
+    audioEl.autoplay = true;
+    pc.ontrack = e => { audioEl.srcObject = e.streams[0]; };
+    pc.addTrack(mic.getTracks()[0]);
+    dc = pc.createDataChannel('oai-events');
+    dc.onmessage = onEvent;
+    pc.onconnectionstatechange = () => {
+      if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) disconnect();
+    };
+
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    setStatus('connecting…');
+    const r = await fetch('https://api.openai.com/v1/realtime/calls', {
+      method: 'POST',
+      body: offer.sdp,
+      headers: { Authorization: 'Bearer ' + tok.value, 'Content-Type': 'application/sdp' },
+    });
+    if (!r.ok) {
+      throw new Error('SDP exchange failed: ' + r.status + ' ' + (await r.text()).slice(0, 300));
+    }
+    await pc.setRemoteDescription({ type: 'answer', sdp: await r.text() });
+
+    setStatus('connected — just talk', true);
+    $('btn').textContent = 'End';
+    $('btn').className = 'stop';
+    $('btn').disabled = false;
+  } catch (err) {
+    log('err', String(err));
+    disconnect();
+  }
+}
+
+function disconnect() {
+  if (mic) mic.getTracks().forEach(t => t.stop());
+  if (pc) { try { pc.close(); } catch (e) {} }
+  pc = dc = mic = null;
+  curLine = null;
+  setStatus('disconnected');
+  $('btn').textContent = 'Connect';
+  $('btn').className = '';
+  $('btn').disabled = false;
+}
+
+function onEvent(m) {
+  let ev;
+  try { ev = JSON.parse(m.data); } catch (e) { return; }
+  const t = ev.type || '';
+  if (t === 'response.output_audio_transcript.delta') {
+    if (!curLine) curLine = log('assistant', '');
+    curLine.textContent += ev.delta || '';
+    $('log').scrollTop = 1e9;
+  } else if (t === 'response.output_audio_transcript.done') {
+    curLine = null;
+  } else if (t === 'response.output_item.done' && ev.item && ev.item.type === 'mcp_call') {
+    log('tool', '⚙ ' + (ev.item.name || 'tool') + (ev.item.error ? ' → error' : ' → done'));
+  } else if (t.includes('mcp') && !t.endsWith('.delta') && !t.includes('arguments')) {
+    // Catch-all minus streaming noise: proof a real bridge call happened.
+    log('tool', '⚙ ' + t.replace(/^response\./, ''));
+  } else if (t === 'error') {
+    log('err', JSON.stringify(ev.error || ev).slice(0, 400));
+  }
+}
+
+$('btn').addEventListener('click', () => { pc ? disconnect() : connect(); });
+</script>
+</body>
+</html>

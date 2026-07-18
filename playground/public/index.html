@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Voice Channel Transcript</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #14161a;
+    color: #e6e6e6;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+  header {
+    padding: 14px 20px;
+    border-bottom: 1px solid #2a2d33;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #9aa0aa; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7280; }
+  .dot.live { background: #34d399; box-shadow: 0 0 6px #34d399; }
+  #clearBtn {
+    background: transparent; border: 1px solid #3a3d44; color: #9aa0aa;
+    border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+  }
+  #clearBtn:hover { background: #2a2d33; }
+  #transcript {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .empty { color: #6b7280; font-size: 14px; margin-top: 20px; text-align: center; }
+  .line { max-width: 70%; padding: 8px 12px; border-radius: 10px; line-height: 1.4; font-size: 14px; }
+  .line .meta { font-size: 11px; opacity: 0.6; margin-bottom: 2px; }
+  .line.user { align-self: flex-end; background: #2f6fed; color: white; border-bottom-right-radius: 2px; }
+  .line.assistant { align-self: flex-start; background: #23262c; border-bottom-left-radius: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Voice Channel Transcript</h1>
+  <div class="status">
+    <span class="dot" id="statusDot"></span>
+    <span id="statusText">connecting…</span>
+    <button id="clearBtn">Clear</button>
+  </div>
+</header>
+<div id="transcript"><div class="empty" id="emptyMsg">No transcript yet. Waiting for the session to start…</div></div>
+
+<script>
+  const listEl = document.getElementById('transcript');
+  const emptyMsg = document.getElementById('emptyMsg');
+  const dot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+
+  function fmtTime(ts) {
+    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  function renderEntry(entry) {
+    if (emptyMsg) emptyMsg.remove();
+    const div = document.createElement('div');
+    div.className = 'line ' + entry.role;
+    div.innerHTML =
+      '<div class="meta">' + (entry.role === 'user' ? 'You' : 'Assistant') + ' · ' + fmtTime(entry.ts) + '</div>' +
+      '<div class="text"></div>';
+    div.querySelector('.text').textContent = entry.text;
+    listEl.appendChild(div);
+    listEl.scrollTop = listEl.scrollHeight;
+  }
+
+  function clearTranscript() {
+    listEl.innerHTML = '<div class="empty" id="emptyMsg">No transcript yet. Waiting for the session to start…</div>';
+  }
+
+  async function loadHistory() {
+    const res = await fetch('/api/transcript');
+    const entries = await res.json();
+    entries.forEach(renderEntry);
+  }
+
+  function connect() {
+    const es = new EventSource('/events');
+    es.onopen = () => {
+      dot.classList.add('live');
+      statusText.textContent = 'live';
+    };
+    es.onerror = () => {
+      dot.classList.remove('live');
+      statusText.textContent = 'reconnecting…';
+    };
+    es.onmessage = (ev) => {
+      const data = JSON.parse(ev.data);
+      if (data.type === 'clear') clearTranscript();
+      else if (data.type === 'entry') renderEntry(data);
+    };
+  }
+
+  document.getElementById('clearBtn').addEventListener('click', () => {
+    fetch('/api/transcript', { method: 'DELETE' });
+  });
+
+  loadHistory().then(connect);
+</script>
+</body>
+</html>
